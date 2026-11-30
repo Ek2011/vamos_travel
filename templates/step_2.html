@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="ru" xmlns="http://www.w3.org/1999/html">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vamos</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB"
+          crossorigin="anonymous">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+</head>
+<body>
+    <form method="post">
+    {{ form.hidden_tag() }}
+    <div class="container-lg p-4">
+        <!-- Шапка -->
+        <div class="d-flex align-items-center justify-content-between mb-4">
+            <h2 class="mb-0">{{ trip.title }}</h2>
+            <!--кнопки действий -->
+            <div class="d-flex gap-2 pt-3">
+                <button type="button" class="btn btn-secondary" data-bs-toggle="modal" data-bs-target="#exitModal">Выйти</button>
+                <button type="button" class="btn btn-warning" data-bs-toggle="modal" data-bs-target="#backModal">Назад</button>
+            </div>
+        </div>
+
+        <!-- Управление точками -->
+        <div class="d-flex align-items-center mb-3">
+            <p class="mb-0 fs-4 fw-medium">Точки маршрута</p>
+        </div>
+    </div>
+
+    <!-- Модальное окно при выходе (внутри формы, чтобы работала кнопка «Сохранить») -->
+    <div class="modal fade" id="exitModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content shadow">
+                <div class="modal-header">
+                    <h5 class="modal-title">Выход из создания маршрута</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="mb-0">Хотите сохранить черновик маршрута перед выходом?</p>
+                </div>
+                <div class="modal-footer">
+                    <a href="/" class="btn btn-outline-danger">Не сохранять</a>
+                    {{ form.exit_step(class="btn btn-success") }}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Модальное окно кнопки назад -->
+    <div class="modal fade" id="backModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content shadow">
+                <div class="modal-header">
+                    <h5 class="modal-title">Вернуться назяд</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="mb-0">Вы точно хотите вернутся к первому шагу и потерять весь прогресс на этой страннице?</p>
+                </div>
+                <div class="modal-footer">
+                    {{ form.back_step(class="btn btn-outline-warning") }}
+                    <button type="button" class="btn btn-success" data-bs-dismiss="modal">Нет</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    </form>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"
+        integrity="sha384-FKyoEForCGlyvwx9Hj09JcYn3nv7wiPVlz7YYwJrWVcXK/BmnVDxM+D2scQbITxI"
+        crossorigin="anonymous">
+</script>
+</body>
+</html>

@@ -16,6 +16,7 @@ from data import db_session
 from data.trips import Trip
 from data.points import TripPoint
 from forms.step_1_form import StepFirstForm
+from forms.step_2_form import StepSecondForm
 from flask import request
 
 app = Flask(__name__)
@@ -146,20 +147,24 @@ def step_1():
                 )
                 db_sess.add(point)
 
-        db_sess.commit()
 
         # 3. Проверяем, какая кнопка была нажата
-        #if form.next_step.data:
-        #    return redirect(url_for('index'))
-        if form.exit_step.data:
+        if form.next_step.data:
+            new_trip.step = 2
+            db_sess.commit()
+            return redirect(url_for('step_2', id=new_trip.id))
+        elif form.exit_step.data:
+            new_trip.step = 1
+            db_sess.commit()
             return redirect(url_for('index'))
+        db_sess.commit()
 
     return render_template('step_1.html', form=form)
 
 
-@app.route('/step_1_edit/<int:id>', methods=['GET', 'POST'])
+@app.route('/step_1_count/<int:id>', methods=['GET', 'POST'])
 @login_required
-def edit_news(id):
+def count_step_1(id):
     form = StepFirstForm()
     db_sess = db_session.create_session()
     trips = db_sess.query(Trip).filter(Trip.id == id, Trip.user_id == current_user.id).first()
@@ -196,11 +201,39 @@ def edit_news(id):
                 )
                 db_sess.add(point)
 
-        db_sess.commit()
-        if form.exit_step.data:
+        if form.next_step.data:
+            trips.step = 2
+            db_sess.commit()
+            return redirect(url_for('step_2', id=trips.id))
+        elif form.exit_step.data:
+            trips.step = 1
+            db_sess.commit()
             return redirect(url_for('index'))
+        db_sess.commit()
 
     return render_template('step_1.html', title='Продолжение', form=form)
+
+
+@app.route('/step_2/<int:id>', methods=['GET', 'POST'])
+@login_required
+def step_2(id):
+    form = StepSecondForm()
+    db_sess = db_session.create_session()
+    trip = db_sess.query(Trip).filter(Trip.id == id, Trip.user_id == current_user.id).first()
+    if not trip:
+        abort(404)
+
+    if form.validate_on_submit():
+        if form.exit_step.data:
+            trip.step = 2
+            db_sess.commit()
+            return redirect(url_for('index'))
+        elif form.back_step.data:
+            trip.step = 1
+            db_sess.commit()
+            return redirect(url_for('count_step_1', id=trip.id))
+
+    return render_template('step_2.html', form=form, trip=trip)
 
 
 if __name__ == '__main__':
