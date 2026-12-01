@@ -86,7 +86,7 @@
                     </div>
                     <div class="mb-3">
                         <label for="pointDate" class="form-label">Дата посещения</label>
-                        <input type="date" class="form-control" id="pointDate" required>
+                        <input type="date" class="form-control" id="pointDate" min="{{ today }}" required>
                     </div>
                     <div id="pointError" class="text-danger small mt-2" style="display: none;"></div>
                 </div>
@@ -337,5 +337,15 @@
     });
 
 </script>
+
+<script>
+    const d = document.getElementById('pointDate');
+    d.min = new Date().toLocaleDateString('en-CA');
+    document.getElementById('addPointLocalForm').addEventListener('submit', e => {
+        if (d.value < d.min) { e.preventDefault(); e.stopImmediatePropagation(); }
+    }, true);
+</script>
+
+
 </body>
 </html>

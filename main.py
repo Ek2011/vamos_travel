@@ -1,6 +1,8 @@
 import json
 import os
 import sqlite3
+from datetime import date
+
 from sqlalchemy import desc
 
 from flask import Flask, abort
@@ -122,6 +124,7 @@ def index():
 @login_required
 def step_1():
     form = StepFirstForm()
+    today = date.today().isoformat()
 
     if form.validate_on_submit():
         db_sess = db_session.create_session()
@@ -159,7 +162,7 @@ def step_1():
             return redirect(url_for('index'))
         db_sess.commit()
 
-    return render_template('step_1.html', form=form)
+    return render_template('step_1.html', form=form, today=today)
 
 
 @app.route('/step_1_count/<int:id>', methods=['GET', 'POST'])
