@@ -146,7 +146,8 @@ def step_1():
                     trip_id=new_trip.id,
                     sequence_order=index + 1,
                     destination=item['destination'],
-                    arrival_time=item['arrival_time']
+                    arrival_time=item['arrival_time'],
+                    departure_time=item.get('departure_time')
                 )
                 db_sess.add(point)
 
@@ -181,7 +182,8 @@ def count_step_1(id):
         points_list = [
             {
                 "destination": p.destination,
-                "arrival_time": str(p.arrival_time)
+                "arrival_time": str(p.arrival_time),
+                "departure_time": str(p.departure_time) if p.departure_time else ""
             }
             for p in db_points
         ]
@@ -200,7 +202,8 @@ def count_step_1(id):
                     trip_id=trips.id,
                     sequence_order=index + 1,
                     destination=item['destination'],
-                    arrival_time=item['arrival_time']
+                    arrival_time=item['arrival_time'],
+                    departure_time=item.get('departure_time')
                 )
                 db_sess.add(point)
 

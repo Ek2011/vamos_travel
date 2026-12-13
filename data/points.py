@@ -9,6 +9,7 @@ class TripPoint(SqlAlchemyBase):
     trip_id = sqlalchemy.Column(sqlalchemy.Integer, sqlalchemy.ForeignKey("trips.id"))
     destination = sqlalchemy.Column(sqlalchemy.String, nullable=False)
     arrival_time = sqlalchemy.Column(sqlalchemy.String, nullable=False)
+    departure_time = sqlalchemy.Column(sqlalchemy.String, nullable=True)
     sequence_order = sqlalchemy.Column(sqlalchemy.Integer, default=0)
 
     trip = orm.relationship('Trip', back_populates='points')

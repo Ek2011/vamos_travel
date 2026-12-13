@@ -88,6 +88,10 @@
                         <label for="pointDate" class="form-label">Дата посещения</label>
                         <input type="date" class="form-control" id="pointDate" min="{{ today }}" required>
                     </div>
+                    <div class="mb-3">
+                        <label for="pointDepartureDate" class="form-label">Дата отъезда (необязательно)</label>
+                        <input type="date" class="form-control" id="pointDepartureDate">
+                    </div>
                     <div id="pointError" class="text-danger small mt-2" style="display: none;"></div>
                 </div>
 
@@ -115,14 +119,22 @@
     const addPointLocalForm = document.getElementById('addPointLocalForm');
     const addPointModalEl = document.getElementById('addPointModal');
     const pointDateInput = document.getElementById('pointDate');
+    const pointDepartureDateInput = document.getElementById('pointDepartureDate');
     const addPointModalLabel = document.getElementById('addPointModalLabel');
     const savePointButton = document.getElementById('savePointButton');
 
     // pointNameInput уже объявлена ниже, в блоке подсказок городов
 
-    // Сортировка по дате
+    // Сортировка по дате приезда, потом по дате отъезда
     function sortPoints() {
-        points.sort((a, b) => a.arrival_time.localeCompare(b.arrival_time));
+        points.sort((a, b) => {
+            const byArrival = a.arrival_time.localeCompare(b.arrival_time);
+            if (byArrival !== 0) return byArrival;
+
+            const aDeparture = a.departure_time || a.arrival_time;
+            const bDeparture = b.departure_time || b.arrival_time;
+            return aDeparture.localeCompare(bDeparture);
+        });
     }
 
     // Перерисовать список точек
@@ -138,6 +150,10 @@
         pointsContainer.innerHTML = '';
 
         points.forEach((point, index) => {
+            const dates = point.departure_time
+                ? `${point.arrival_time} → ${point.departure_time}`
+                : point.arrival_time;
+
             const card = document.createElement('div');
             card.className = 'd-flex align-items-center mt-2 p-2 bg-light rounded border';
 
@@ -148,7 +164,7 @@
                 </span>
                 <p class="mb-0 fs-5 me-auto">
                     ${point.destination},
-                    <span class="text-muted fs-6">${point.arrival_time}</span>
+                    <span class="text-muted fs-6">${dates}</span>
                 </p>
                 <div class="d-flex gap-1">
                     <button type="button" onclick="editPoint(${index})"
@@ -187,6 +203,7 @@
 
         pointNameInput.value = point.destination;
         pointDateInput.value = point.arrival_time;
+        pointDepartureDateInput.value = point.departure_time || '';
 
         addPointModalLabel.textContent = 'Редактировать точку';
         savePointButton.textContent = 'Сохранить';
@@ -213,9 +230,17 @@
             return;
         }
 
-        // Проверка одинаковой даты
+        const arrivalDate = pointDateInput.value;
+        const departureDate = pointDepartureDateInput.value;
+
+        if (departureDate && departureDate < arrivalDate) {
+            showPointError('Дата отъезда не может быть раньше даты приезда.');
+            return;
+        }
+
+        // Проверка одинаковой даты приезда
         const duplicate = points.some((p, i) =>
-            i !== editingIndex && p.arrival_time === pointDateInput.value
+            i !== editingIndex && p.arrival_time === arrivalDate
         );
 
         if (duplicate) {
@@ -225,7 +250,8 @@
 
         const point = {
             destination: city,
-            arrival_time: pointDateInput.value
+            arrival_time: arrivalDate,
+            departure_time: departureDate || null
         };
 
         if (editingIndex === null) {
