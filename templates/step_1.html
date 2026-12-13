@@ -35,7 +35,7 @@
         <!-- Управление точками -->
         <div class="d-flex align-items-center mb-3">
             <p class="mb-0 fs-4 fw-medium">Точки маршрута</p>
-            <button type="button" class="btn btn-warning ms-3" data-bs-toggle="modal" data-bs-target="#addPointModal">
+            <button type="button" class="btn btn-warning ms-3" onclick="openNewPoint()">
                 Добавить точку
             </button>
         </div>
@@ -93,7 +93,7 @@
 
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Отмена</button>
-                    <button type="submit" class="btn btn-warning">Добавить в маршрут</button>
+                    <button type="submit" class="btn btn-warning" id="savePointButton">Добавить в маршрут</button>
                 </div>
             </form>
         </div>
@@ -102,20 +102,32 @@
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"
         integrity="sha384-FKyoEForCGlyvwx9Hj09JcYn3nv7wiPVlz7YYwJrWVcXK/BmnVDxM+D2scQbITxI"
-        crossorigin="anonymous"></script>
+        crossorigin="anonymous">
+</script>
 
 <script>
-    // Список всех точек в памяти браузера
+    // Список точек в памяти браузера
     let points = JSON.parse(document.getElementById('points_data').value || '[]');
+    let editingIndex = null;
 
     const pointsContainer = document.getElementById('pointsContainer');
     const hiddenInput = document.getElementById('points_data');
     const addPointLocalForm = document.getElementById('addPointLocalForm');
     const addPointModalEl = document.getElementById('addPointModal');
+    const pointDateInput = document.getElementById('pointDate');
+    const addPointModalLabel = document.getElementById('addPointModalLabel');
+    const savePointButton = document.getElementById('savePointButton');
 
-    // Функция перерисовки списка на экране и обновления скрытого поля
+    // pointNameInput уже объявлена ниже, в блоке подсказок городов
+
+    // Сортировка по дате
+    function sortPoints() {
+        points.sort((a, b) => a.arrival_time.localeCompare(b.arrival_time));
+    }
+
+    // Перерисовать список точек
     function renderPoints() {
-        // Упаковываем актуальный список в JSON для отправки в Python
+        sortPoints();
         hiddenInput.value = JSON.stringify(points);
 
         if (points.length === 0) {
@@ -124,24 +136,26 @@
         }
 
         pointsContainer.innerHTML = '';
+
         points.forEach((point, index) => {
             const card = document.createElement('div');
             card.className = 'd-flex align-items-center mt-2 p-2 bg-light rounded border';
+
             card.innerHTML = `
                 <span class="badge bg-info text-dark rounded-circle d-inline-flex align-items-center justify-content-center me-3"
                       style="width: 30px; height: 30px;">
                     ${index + 1}
                 </span>
                 <p class="mb-0 fs-5 me-auto">
-                    ${point.destination}, <span class="text-muted fs-6">${point.arrival_time}</span>
+                    ${point.destination},
+                    <span class="text-muted fs-6">${point.arrival_time}</span>
                 </p>
                 <div class="d-flex gap-1">
-                    <button type="button" onclick="movePoint(${index}, -1)"
-                            class="btn btn-outline-secondary btn-sm p-0 d-flex align-items-center justify-content-center fs-5"
-                            style="width: 32px; height: 32px;" title="Вверх" ${index === 0 ? 'disabled' : ''}>▲</button>
-                    <button type="button" onclick="movePoint(${index}, 1)"
-                            class="btn btn-outline-secondary btn-sm p-0 d-flex align-items-center justify-content-center fs-5"
-                            style="width: 32px; height: 32px;" title="Вниз" ${index === points.length - 1 ? 'disabled' : ''}>▼</button>
+                    <button type="button" onclick="editPoint(${index})"
+                            class="btn btn-outline-secondary btn-sm p-0 d-flex align-items-center justify-content-center"
+                            style="width: 32px; height: 32px;" title="Изменить">
+                        <i class="bi bi-pencil"></i>
+                    </button>
                     <button type="button" onclick="deletePoint(${index})"
                             class="btn btn-outline-danger btn-sm p-0 d-flex align-items-center justify-content-center"
                             style="width: 32px; height: 32px;" title="Удалить">
@@ -149,58 +163,85 @@
                     </button>
                 </div>
             `;
+
             pointsContainer.appendChild(card);
         });
     }
 
-    // Добавление новой точки из модального окна
+    // Открыть пустую форму
+    function openNewPoint() {
+        editingIndex = null;
+        addPointLocalForm.reset();
+        hidePointError();
+
+        addPointModalLabel.textContent = 'Новая точка маршрута';
+        savePointButton.textContent = 'Добавить в маршрут';
+
+        bootstrap.Modal.getOrCreateInstance(addPointModalEl).show();
+    }
+
+    // Открыть форму с данными существующей точки
+    function editPoint(index) {
+        editingIndex = index;
+        const point = points[index];
+
+        pointNameInput.value = point.destination;
+        pointDateInput.value = point.arrival_time;
+
+        addPointModalLabel.textContent = 'Редактировать точку';
+        savePointButton.textContent = 'Сохранить';
+
+        bootstrap.Modal.getOrCreateInstance(addPointModalEl).show();
+    }
+
+    // Удалить точку
+    function deletePoint(index) {
+        points.splice(index, 1);
+        renderPoints();
+    }
+
+    // Добавление или сохранение точки
     addPointLocalForm.addEventListener('submit', async function (e) {
-        e.preventDefault(); // Отменяем перезагрузку страницы
+        e.preventDefault();
 
-        const nameInput = document.getElementById('pointName');
-        const dateInput = document.getElementById('pointDate');
-
-        const cityName = nameInput.value.trim();
+        const cityName = pointNameInput.value.trim();
         if (!cityName) return;
 
-        // Проверяем, что введён город (через подсказки)
         const city = await resolveCity(cityName);
         if (!city) {
             showPointError('Укажите город. Улицы, сёла и посёлки не подходят.');
             return;
         }
 
-        points.push({
-            destination: city,
-            arrival_time: dateInput.value
-        });
+        // Проверка одинаковой даты
+        const duplicate = points.some((p, i) =>
+            i !== editingIndex && p.arrival_time === pointDateInput.value
+        );
 
+        if (duplicate) {
+            showPointError('На эту дату уже есть точка маршрута. Выберите другую дату.');
+            return;
+        }
+
+        const point = {
+            destination: city,
+            arrival_time: pointDateInput.value
+        };
+
+        if (editingIndex === null) {
+            points.push(point);
+        } else {
+            points[editingIndex] = point;
+        }
+
+        editingIndex = null;
         renderPoints();
 
-        // Очищаем поля и закрываем модальное окно
         hidePointError();
         addPointLocalForm.reset();
-        const modalInstance = bootstrap.Modal.getInstance(addPointModalEl);
-        modalInstance.hide();
+        bootstrap.Modal.getInstance(addPointModalEl).hide();
     });
 
-    // Перемещение точки вверх (-1) или вниз (+1)
-    function movePoint(index, direction) {
-        const newIndex = index + direction;
-        if (newIndex < 0 || newIndex >= points.length) return;
-
-        // Меняем элементы местами
-        [points[index], points[newIndex]] = [points[newIndex], points[index]];
-        renderPoints();
-    }
-
-    // Удаление точки
-    function deletePoint(index) {
-        points.splice(index, 1);
-        renderPoints();
-    }
-
-    // Показать уже загруженные точки при открытии страницы
     renderPoints();
 </script>
 
