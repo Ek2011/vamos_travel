@@ -18,7 +18,6 @@ from data import db_session
 from data.trips import Trip
 from data.points import TripPoint
 from forms.step_1_form import StepFirstForm
-from forms.step_2_form import StepSecondForm
 from flask import request
 
 app = Flask(__name__)
@@ -26,6 +25,99 @@ login_manager = LoginManager()
 login_manager.init_app(app)
 app.config['SECRET_KEY'] = 'yandexlyceum_secret_key'
 UPLOAD_FOLDER = "static/uploads/"
+
+MONTHS_RU = [
+    'января', 'февраля', 'марта', 'апреля', 'мая', 'июня',
+    'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'
+]
+
+
+def parse_point_date(value):
+    """Превращает строку из точки маршрута в date."""
+    if not value:
+        return None
+    try:
+        return date.fromisoformat(str(value)[:10])
+    except ValueError:
+        return None
+
+
+def format_date_ru(value, with_year=False):
+    """Форматирует дату по-русски: 12 мая или 12 мая 2027."""
+    parsed = parse_point_date(value)
+    if not parsed:
+        return ''
+    text = f'{parsed.day} {MONTHS_RU[parsed.month - 1]}'
+    if with_year:
+        text += f' {parsed.year}'
+    return text
+
+
+def validate_points(points_list, require_at_least_one=False):
+    """Проверяет точки маршрута перед сохранением."""
+    if not isinstance(points_list, list):
+        return 'Не удалось прочитать список точек маршрута.'
+
+    if not points_list:
+        if require_at_least_one:
+            return 'Добавьте хотя бы одну точку маршрута.'
+        return None
+
+    seen_arrivals = set()
+
+    for item in points_list:
+        if not isinstance(item, dict):
+            return 'Не удалось прочитать список точек маршрута.'
+
+        destination = (item.get('destination') or '').strip()
+        if not destination:
+            return 'Укажите город для каждой точки маршрута.'
+
+        arrival = parse_point_date(item.get('arrival_time'))
+        departure = parse_point_date(item.get('departure_time'))
+
+        if not arrival:
+            return f'Укажите дату приезда для города {destination}.'
+        if not departure:
+            return f'Укажите дату отъезда для города {destination}.'
+        if departure < arrival:
+            return f'В городе {destination} дата отъезда раньше даты приезда.'
+        if arrival in seen_arrivals:
+            return 'На одну дату нельзя добавить два города.'
+        seen_arrivals.add(arrival)
+
+    # Города не должны повторяться. Исключение — возврат в стартовый город
+    # последней точкой маршрута.
+    ordered = []
+    for item in points_list:
+        arrival = parse_point_date(item['arrival_time'])
+        departure = parse_point_date(item['departure_time'])
+        ordered.append((
+            arrival,
+            departure or arrival,
+            item['destination'].strip().lower()
+        ))
+
+    ordered.sort(key=lambda item: (item[0], item[1]))
+    cities = [item[2] for item in ordered]
+
+    if len(cities) >= 2:
+        first_city = cities[0]
+        last_city = cities[-1]
+
+        if first_city == last_city:
+            if len(cities) < 3:
+                return 'Нельзя добавить стартовый город дважды без промежуточных городов.'
+
+            middle_cities = cities[1:-1]
+            if first_city in middle_cities:
+                return 'Стартовый город может быть только первым и последним.'
+            if len(set(middle_cities)) != len(middle_cities):
+                return 'В маршруте не должно быть повторяющихся городов.'
+        elif len(set(cities)) != len(cities):
+            return 'В маршруте не должно быть повторяющихся городов. Повторить можно только стартовый город в конце.'
+
+    return None
 
 
 @login_manager.user_loader
@@ -127,6 +219,24 @@ def step_1():
     today = date.today().isoformat()
 
     if form.validate_on_submit():
+        raw_points = form.points_data.data
+        try:
+            points_list = json.loads(raw_points) if raw_points else []
+        except (TypeError, json.JSONDecodeError):
+            points_list = []
+
+        points_error = validate_points(
+            points_list,
+            require_at_least_one=bool(form.next_step.data)
+        )
+        if points_error:
+            return render_template(
+                'step_1.html',
+                form=form,
+                today=today,
+                points_error=points_error
+            )
+
         db_sess = db_session.create_session()
 
         # 1. Создаем новую поездку для текущего пользователя
@@ -137,20 +247,16 @@ def step_1():
         db_sess.add(new_trip)
         db_sess.flush()  # Получаем id новой поездки до финального сохранения
 
-        # 2. Достаем список городов, который собрал JavaScript на сайте
-        raw_points = form.points_data.data
-        if raw_points:
-            points_list = json.loads(raw_points)
-            for index, item in enumerate(points_list):
-                point = TripPoint(
-                    trip_id=new_trip.id,
-                    sequence_order=index + 1,
-                    destination=item['destination'],
-                    arrival_time=item['arrival_time'],
-                    departure_time=item.get('departure_time')
-                )
-                db_sess.add(point)
-
+        # 2. Сохраняем точки маршрута
+        for index, item in enumerate(points_list):
+            point = TripPoint(
+                trip_id=new_trip.id,
+                sequence_order=index + 1,
+                destination=item['destination'].strip(),
+                arrival_time=item['arrival_time'],
+                departure_time=item['departure_time']
+            )
+            db_sess.add(point)
 
         # 3. Проверяем, какая кнопка была нажата
         if form.next_step.data:
@@ -170,6 +276,7 @@ def step_1():
 @login_required
 def count_step_1(id):
     form = StepFirstForm()
+    today = date.today().isoformat()
     db_sess = db_session.create_session()
     trips = db_sess.query(Trip).filter(Trip.id == id, Trip.user_id == current_user.id).first()
     if not trips:
@@ -190,22 +297,38 @@ def count_step_1(id):
         form.points_data.data = json.dumps(points_list, ensure_ascii=False)
 
     if form.validate_on_submit():
+        raw_points = form.points_data.data
+        try:
+            points_list = json.loads(raw_points) if raw_points else []
+        except (TypeError, json.JSONDecodeError):
+            points_list = []
+
+        points_error = validate_points(
+            points_list,
+            require_at_least_one=bool(form.next_step.data)
+        )
+        if points_error:
+            return render_template(
+                'step_1.html',
+                title='Продолжение',
+                form=form,
+                today=today,
+                points_error=points_error
+            )
+
         trips.title = form.title.data
 
         # Удаляем старые точки этой поездки и записываем обновленный список (как в step_1)
         db_sess.query(TripPoint).filter(TripPoint.trip_id == trips.id).delete()
-        raw_points = form.points_data.data
-        if raw_points:
-            points_list = json.loads(raw_points)
-            for index, item in enumerate(points_list):
-                point = TripPoint(
-                    trip_id=trips.id,
-                    sequence_order=index + 1,
-                    destination=item['destination'],
-                    arrival_time=item['arrival_time'],
-                    departure_time=item.get('departure_time')
-                )
-                db_sess.add(point)
+        for index, item in enumerate(points_list):
+            point = TripPoint(
+                trip_id=trips.id,
+                sequence_order=index + 1,
+                destination=item['destination'].strip(),
+                arrival_time=item['arrival_time'],
+                departure_time=item['departure_time']
+            )
+            db_sess.add(point)
 
         if form.next_step.data:
             trips.step = 2
@@ -217,29 +340,102 @@ def count_step_1(id):
             return redirect(url_for('index'))
         db_sess.commit()
 
-    return render_template('step_1.html', title='Продолжение', form=form)
+    return render_template(
+        'step_1.html',
+        title='Продолжение',
+        form=form,
+        today=today
+    )
 
 
-@app.route('/step_2/<int:id>', methods=['GET', 'POST'])
+@app.route('/step_2/<int:id>')
 @login_required
 def step_2(id):
-    form = StepSecondForm()
     db_sess = db_session.create_session()
-    trip = db_sess.query(Trip).filter(Trip.id == id, Trip.user_id == current_user.id).first()
+    trip = db_sess.query(Trip).filter(
+        Trip.id == id,
+        Trip.user_id == current_user.id
+    ).first()
     if not trip:
         abort(404)
 
-    if form.validate_on_submit():
-        if form.exit_step.data:
-            trip.step = 2
-            db_sess.commit()
-            return redirect(url_for('index'))
-        elif form.back_step.data:
-            trip.step = 1
-            db_sess.commit()
-            return redirect(url_for('count_step_1', id=trip.id))
+    points = (
+        db_sess.query(TripPoint)
+        .filter(TripPoint.trip_id == trip.id)
+        .order_by(TripPoint.arrival_time, TripPoint.departure_time, TripPoint.id)
+        .all()
+    )
 
-    return render_template('step_2.html', form=form, trip=trip)
+    if not points:
+        return redirect(url_for('count_step_1', id=trip.id))
+
+    route_points = []
+    trip_dates = []
+
+    for index, point in enumerate(points):
+        arrival = parse_point_date(point.arrival_time)
+        departure = parse_point_date(point.departure_time)
+
+        if arrival:
+            trip_dates.append(arrival)
+        if departure:
+            trip_dates.append(departure)
+
+        next_arrival = None
+        if index + 1 < len(points):
+            next_arrival = parse_point_date(points[index + 1].arrival_time)
+
+        # Если дата отъезда не указана, считаем, что город покинули
+        # в день приезда в следующий город.
+        end_date = departure or next_arrival
+
+        nights = None
+        if arrival and end_date and end_date >= arrival:
+            nights = (end_date - arrival).days
+
+        route_points.append({
+            'number': index + 1,
+            'destination': point.destination,
+            'arrival': format_date_ru(arrival),
+            'departure': format_date_ru(departure),
+            'nights': nights,
+        })
+
+    first_date = min(trip_dates) if trip_dates else None
+    last_date = max(trip_dates) if trip_dates else None
+
+    date_range = ''
+    total_days = None
+    total_nights = None
+    if first_date and last_date:
+        total_days = (last_date - first_date).days + 1
+        total_nights = (last_date - first_date).days
+
+        if first_date == last_date:
+            date_range = format_date_ru(first_date, True)
+        elif first_date.year == last_date.year and first_date.month == last_date.month:
+            date_range = (
+                f'{first_date.day}–{last_date.day} '
+                f'{MONTHS_RU[last_date.month - 1]} {last_date.year}'
+            )
+        elif first_date.year == last_date.year:
+            date_range = f'{format_date_ru(first_date)} — {format_date_ru(last_date, True)}'
+        else:
+            date_range = f'{format_date_ru(first_date, True)} — {format_date_ru(last_date, True)}'
+    elif first_date:
+        date_range = format_date_ru(first_date, True)
+
+    route_line = ' → '.join(point.destination for point in points)
+
+    return render_template(
+        'step_2.html',
+        trip=trip,
+        route_points=route_points,
+        date_range=date_range,
+        route_line=route_line,
+        total_days=total_days,
+        total_nights=total_nights
+    )
 
 
 if __name__ == '__main__':

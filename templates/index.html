@@ -22,7 +22,10 @@
                                     <h5 class="card-title fw-bold fs-5">{{ trip.title }}</h5>
                                     <p class="card-text text-muted small">{{ trip.description }}</p>
                                 </div>
-                                <a href="{% if trip.step and trip.step == 2 %}/step_2/{{ trip.id }}{% else %}/step_1_count/{{ trip.id }}{% endif %}" class="btn btn-primary mt-3 w-100">Продолжить</a>
+                                <a href="{% if trip.step and trip.step == 2 %}/step_2/{{ trip.id }}{% else %}/step_1_count/{{ trip.id }}{% endif %}"
+                                   class="btn btn-primary mt-3 w-100">
+                                    {% if trip.step and trip.step == 2 %}Открыть{% else %}Продолжить{% endif %}
+                                </a>
                             </div>
                         </div>
                     </div>

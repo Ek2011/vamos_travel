@@ -26,6 +26,10 @@
             </div>
         </div>
 
+        {% if points_error %}
+        <div class="alert alert-danger" role="alert">{{ points_error }}</div>
+        {% endif %}
+
         <!-- Поле ввода названия маршрута -->
         <div class="input-group mb-4">
             <span class="input-group-text" id="inputGroup-sizing-default">Название маршрута</span>
@@ -89,8 +93,8 @@
                         <input type="date" class="form-control" id="pointDate" min="{{ today }}" required>
                     </div>
                     <div class="mb-3">
-                        <label for="pointDepartureDate" class="form-label">Дата отъезда (необязательно)</label>
-                        <input type="date" class="form-control" id="pointDepartureDate">
+                        <label for="pointDepartureDate" class="form-label">Дата отъезда</label>
+                        <input type="date" class="form-control" id="pointDepartureDate" required>
                     </div>
                     <div id="pointError" class="text-danger small mt-2" style="display: none;"></div>
                 </div>
@@ -125,6 +129,14 @@
 
     // pointNameInput уже объявлена ниже, в блоке подсказок городов
 
+    // Дата отъезда не может быть раньше даты приезда
+    pointDateInput.addEventListener('change', function () {
+        pointDepartureDateInput.min = pointDateInput.value;
+        if (pointDepartureDateInput.value && pointDepartureDateInput.value < pointDateInput.value) {
+            pointDepartureDateInput.value = '';
+        }
+    });
+
     // Сортировка по дате приезда, потом по дате отъезда
     function sortPoints() {
         points.sort((a, b) => {
@@ -135,6 +147,39 @@
             const bDeparture = b.departure_time || b.arrival_time;
             return aDeparture.localeCompare(bDeparture);
         });
+    }
+
+    // Все города уникальны, кроме возврата в стартовый город в конце
+    function validateCityOrder(pointsToCheck) {
+        const sorted = pointsToCheck.slice().sort((a, b) => {
+            const byArrival = a.arrival_time.localeCompare(b.arrival_time);
+            if (byArrival !== 0) return byArrival;
+            return (a.departure_time || a.arrival_time).localeCompare(b.departure_time || b.arrival_time);
+        });
+
+        const cities = sorted.map(point => point.destination.trim().toLowerCase());
+        if (cities.length < 2) return null;
+
+        const firstCity = cities[0];
+        const lastCity = cities[cities.length - 1];
+
+        if (firstCity === lastCity) {
+            if (cities.length < 3) {
+                return 'Нельзя добавить стартовый город дважды без промежуточных городов.';
+            }
+
+            const middleCities = cities.slice(1, -1);
+            if (middleCities.indexOf(firstCity) !== -1) {
+                return 'Стартовый город может быть только первым и последним.';
+            }
+            if (new Set(middleCities).size !== middleCities.length) {
+                return 'В маршруте не должно быть повторяющихся городов.';
+            }
+        } else if (new Set(cities).size !== cities.length) {
+            return 'В маршруте не должно быть повторяющихся городов. Повторить можно только стартовый город в конце.';
+        }
+
+        return null;
     }
 
     // Перерисовать список точек
@@ -188,6 +233,8 @@
     function openNewPoint() {
         editingIndex = null;
         addPointLocalForm.reset();
+        pointDateInput.min = new Date().toLocaleDateString('en-CA');
+        pointDepartureDateInput.min = '';
         hidePointError();
 
         addPointModalLabel.textContent = 'Новая точка маршрута';
@@ -203,7 +250,9 @@
 
         pointNameInput.value = point.destination;
         pointDateInput.value = point.arrival_time;
+        pointDateInput.min = '';
         pointDepartureDateInput.value = point.departure_time || '';
+        pointDepartureDateInput.min = point.arrival_time;
 
         addPointModalLabel.textContent = 'Редактировать точку';
         savePointButton.textContent = 'Сохранить';
@@ -233,7 +282,12 @@
         const arrivalDate = pointDateInput.value;
         const departureDate = pointDepartureDateInput.value;
 
-        if (departureDate && departureDate < arrivalDate) {
+        if (!departureDate) {
+            showPointError('Укажите дату отъезда.');
+            return;
+        }
+
+        if (departureDate < arrivalDate) {
             showPointError('Дата отъезда не может быть раньше даты приезда.');
             return;
         }
@@ -251,14 +305,25 @@
         const point = {
             destination: city,
             arrival_time: arrivalDate,
-            departure_time: departureDate || null
+            departure_time: departureDate
         };
 
+        // Проверяем весь маршрут: города не должны повторяться,
+        // исключение — возврат в стартовый город последней точкой.
+        const candidatePoints = points.slice();
         if (editingIndex === null) {
-            points.push(point);
+            candidatePoints.push(point);
         } else {
-            points[editingIndex] = point;
+            candidatePoints[editingIndex] = point;
         }
+
+        const orderError = validateCityOrder(candidatePoints);
+        if (orderError) {
+            showPointError(orderError);
+            return;
+        }
+
+        points = candidatePoints;
 
         editingIndex = null;
         renderPoints();
@@ -404,15 +469,5 @@
     });
 
 </script>
-
-<script>
-    const d = document.getElementById('pointDate');
-    d.min = new Date().toLocaleDateString('en-CA');
-    document.getElementById('addPointLocalForm').addEventListener('submit', e => {
-        if (d.value < d.min) { e.preventDefault(); e.stopImmediatePropagation(); }
-    }, true);
-</script>
-
-
 </body>
 </html>
