@@ -132,6 +132,164 @@
             {% endfor %}
         </div>
     </div>
+<div class="card border-0 shadow-sm rounded-4 p-4 mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <div class="d-flex align-items-center gap-2">
+            <h4 class="mb-0 fw-bold">Участники</h4>
+            <span id="members-count" class="badge rounded-pill text-bg-light border text-secondary">
+                {{ trip.members|length }}
+            </span>
+        </div>
+        <button type="button"
+                class="btn text-white fw-semibold rounded-pill px-3 py-2 border-0"
+                style="background: linear-gradient(45deg, #9775fa, #ff3366);"
+                onclick="openNewMember()">
+            + Добавить участника
+        </button>
+    </div>
+
+    <div id="members-list" class="d-flex flex-wrap gap-2">
+        {% if trip.members %}
+            {% for member in trip.members %}
+                <div class="d-inline-flex align-items-center bg-light border rounded-pill py-1 ps-1 pe-3" id="member-badge-{{ member.id }}">
+                    <span class="d-flex align-items-center justify-content-center rounded-circle text-white fw-bold me-2"
+                          style="width: 28px; height: 28px; background: linear-gradient(45deg, #9775fa, #ff3366); font-size: 13px;">
+                        {{ member.name[0]|upper }}
+                    </span>
+                    <span class="fw-medium text-dark me-2">{{ member.name }}</span>
+                    <button type="button" class="btn-close" style="font-size: 9px;" onclick="removeMember({{ member.id }})" title="Удалить"></button>
+                </div>
+            {% endfor %}
+        {% else %}
+            <p id="no-members-text" class="text-muted mb-0">В маршруте пока нет других участников.</p>
+        {% endif %}
+    </div>
 </div>
+
+<!-- Модальное окно (работает без Bootstrap JS) -->
+<div class="modal" id="newMemberModal" tabindex="-1" style="display: none; background-color: rgba(15, 23, 42, 0.55); backdrop-filter: blur(3px);">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4 p-2">
+            <div class="modal-header border-0 pb-0">
+                <h5 class="modal-title fw-bold">Добавить участника</h5>
+                <button type="button" class="btn-close" onclick="closeNewMember()"></button>
+            </div>
+            <div class="modal-body">
+                <label class="form-label text-muted small mb-1">Имя пользователя или Email</label>
+                <input type="text" id="member-identifier" class="form-control form-control-lg rounded-3" placeholder="Например: alex@mail.ru">
+                <div id="member-error" class="text-danger small mt-2 d-none"></div>
+            </div>
+            <div class="modal-footer border-0 pt-0">
+                <button type="button" class="btn btn-light rounded-pill px-4" onclick="closeNewMember()">Отмена</button>
+                <button type="button"
+                        class="btn text-white fw-semibold rounded-pill px-4 border-0"
+                        style="background: linear-gradient(45deg, #9775fa, #ff3366);"
+                        onclick="addMember()">
+                    Добавить
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+</div>
+
+<script>
+    const TRIP_ID = {{ trip.id }};
+
+    function openNewMember() {
+        const input = document.getElementById('member-identifier');
+        input.value = '';
+        document.getElementById('member-error').classList.add('d-none');
+        document.getElementById('newMemberModal').style.display = 'block';
+        input.focus();
+    }
+
+    function closeNewMember() {
+        document.getElementById('newMemberModal').style.display = 'none';
+    }
+
+    // Закрытие по клику на тёмный фон вокруг окна или по клавише Esc
+    document.getElementById('newMemberModal').addEventListener('click', function (e) {
+        if (e.target === this) closeNewMember();
+    });
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') closeNewMember();
+    });
+
+    function updateMembersCount(delta) {
+        const counter = document.getElementById('members-count');
+        if (counter) {
+            counter.textContent = Math.max(0, parseInt(counter.textContent || '0') + delta);
+        }
+    }
+
+    async function addMember() {
+        const input = document.getElementById('member-identifier');
+        const value = input.value.trim();
+        const errorDiv = document.getElementById('member-error');
+
+        if (!value) {
+            errorDiv.textContent = 'Введите имя или email участника';
+            errorDiv.classList.remove('d-none');
+            return;
+        }
+
+        const response = await fetch(`/api/trip/${TRIP_ID}/add_member`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ identifier: value })
+        });
+        const result = await response.json();
+
+        if (!result.ok) {
+            errorDiv.textContent = result.error;
+            errorDiv.classList.remove('d-none');
+            return;
+        }
+
+        const emptyText = document.getElementById('no-members-text');
+        if (emptyText) emptyText.remove();
+
+        const initial = result.name.charAt(0).toUpperCase();
+        const list = document.getElementById('members-list');
+        list.insertAdjacentHTML('beforeend', `
+            <div class="d-inline-flex align-items-center bg-light border rounded-pill py-1 ps-1 pe-3" id="member-badge-${result.id}">
+                <span class="d-flex align-items-center justify-content-center rounded-circle text-white fw-bold me-2"
+                      style="width: 28px; height: 28px; background: linear-gradient(45deg, #9775fa, #ff3366); font-size: 13px;">
+                    ${initial}
+                </span>
+                <span class="fw-medium text-dark me-2">${result.name}</span>
+                <button type="button" class="btn-close" style="font-size: 9px;" onclick="removeMember(${result.id})" title="Удалить"></button>
+            </div>
+        `);
+
+        updateMembersCount(1);
+        closeNewMember();
+    }
+
+    async function removeMember(userId) {
+        const response = await fetch(`/api/trip/${TRIP_ID}/remove_member/${userId}`, {
+            method: 'POST'
+        });
+        const result = await response.json();
+
+        if (result.ok) {
+            const badge = document.getElementById(`member-badge-${userId}`);
+            if (badge) badge.remove();
+
+            updateMembersCount(-1);
+
+            const list = document.getElementById('members-list');
+            if (list.children.length === 0) {
+                list.innerHTML = '<p id="no-members-text" class="text-muted mb-0">В маршруте пока нет других участников.</p>';
+            }
+        }
+    }
+</script>
+
+
 </body>
 </html>
+

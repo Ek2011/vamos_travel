@@ -2,6 +2,12 @@ import sqlalchemy
 from sqlalchemy import orm
 from .db_session import SqlAlchemyBase
 
+trip_members = sqlalchemy.Table(
+    'trip_members',
+    SqlAlchemyBase.metadata,
+    sqlalchemy.Column('trip_id', sqlalchemy.Integer, sqlalchemy.ForeignKey('trips.id'), primary_key=True),
+    sqlalchemy.Column('user_id', sqlalchemy.Integer, sqlalchemy.ForeignKey('users.id'), primary_key=True))
+
 
 class Trip(SqlAlchemyBase):
     __tablename__ = 'trips'
@@ -13,3 +19,4 @@ class Trip(SqlAlchemyBase):
 
     user = orm.relationship('User')
     points = orm.relationship("TripPoint", back_populates='trip', cascade="all, delete-orphan")
+    members = orm.relationship('User', secondary=trip_members)

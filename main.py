@@ -18,7 +18,7 @@ from data import db_session
 from data.trips import Trip
 from data.points import TripPoint
 from forms.step_1_form import StepFirstForm
-from flask import request
+from flask import jsonify, request
 
 app = Flask(__name__)
 login_manager = LoginManager()
@@ -269,7 +269,60 @@ def step_1():
             return redirect(url_for('index'))
         db_sess.commit()
 
+
+
     return render_template('step_1.html', form=form, today=today)
+
+
+@app.route('/api/trip/<int:trip_id>/add_member', methods=['POST'])
+@login_required
+def add_trip_member(trip_id):
+    data = request.get_json() or {}
+    identifier = data.get('identifier', '').strip()
+
+    if not identifier:
+        return jsonify({'ok': False, 'error': 'Введите имя или email'}), 400
+
+    db_sess = db_session.create_session()
+    trip = db_sess.query(Trip).get(trip_id)
+
+    if not trip or trip.user_id != current_user.id:
+        return jsonify({'ok': False, 'error': 'Поездка не найдена или нет прав'}), 403
+
+    user = db_sess.query(User).filter(
+        (User.email == identifier) | (User.name == identifier)
+    ).first()
+
+    if not user:
+        return jsonify({'ok': False, 'error': 'Пользователь не найден'}), 404
+
+    if user.id == current_user.id:
+        return jsonify({'ok': False, 'error': 'Вы уже являетесь создателем поездки'}), 400
+
+    if user in trip.members:
+        return jsonify({'ok': False, 'error': 'Этот участник уже добавлен'}), 400
+
+    trip.members.append(user)
+    db_sess.commit()
+
+    return jsonify({'ok': True, 'id': user.id, 'name': user.name})
+
+
+@app.route('/api/trip/<int:trip_id>/remove_member/<int:user_id>', methods=['POST'])
+@login_required
+def remove_trip_member(trip_id, user_id):
+    db_sess = db_session.create_session()
+    trip = db_sess.query(Trip).get(trip_id)
+
+    if not trip or trip.user_id != current_user.id:
+        return jsonify({'ok': False, 'error': 'Нет прав'}), 403
+
+    user = db_sess.query(User).get(user_id)
+    if user and user in trip.members:
+        trip.members.remove(user)
+        db_sess.commit()
+
+    return jsonify({'ok': True})
 
 
 @app.route('/step_1_count/<int:id>', methods=['GET', 'POST'])
@@ -437,6 +490,29 @@ def step_2(id):
         total_nights=total_nights
     )
 
+@app.route('/api/check_user', methods=['POST'])
+def check_user():
+    data = request.get_json()
+    identifier = data.get('identifier', '').strip()
 
+    if not identifier:
+        return jsonify({'ok': False, 'error': 'Введите имя или email'}), 400
+
+    db_sess = db_session.create_session()
+    user = db_sess.query(User).filter(
+        (User.email == identifier) | (User.name == identifier)
+    ).first()
+
+    if not user:
+        return jsonify({'ok': False, 'error': 'Пользователь не найден'}), 404
+
+    if current_user.is_authenticated and user.id == current_user.id:
+        return jsonify({'ok': False, 'error': 'Вы уже являетесь создателем маршрута'}), 400
+
+    return jsonify({
+        'ok': True,
+        'id': user.id,
+        'name': user.name
+    })
 if __name__ == '__main__':
     main()
