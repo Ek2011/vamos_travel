@@ -306,6 +306,23 @@
             return;
         }
 
+        // Даты точки не должны пересекаться с датами других точек маршрута
+        const overlappingPoint = points.find((p, i) => {
+            if (i === editingIndex) return false;
+            const pDeparture = p.departure_time || p.arrival_time;
+            return arrivalDate <= pDeparture && departureDate >= p.arrival_time;
+        });
+
+        if (overlappingPoint) {
+            const overlapDeparture = overlappingPoint.departure_time || overlappingPoint.arrival_time;
+            showPointError(
+                `Даты пересекаются с точкой «${overlappingPoint.destination}» ` +
+                `(${overlappingPoint.arrival_time} → ${overlapDeparture}). ` +
+                'Выберите другие даты.'
+            );
+            return;
+        }
+
         const point = {
             destination: city,
             arrival_time: arrivalDate,
