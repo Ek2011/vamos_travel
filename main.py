@@ -325,6 +325,24 @@ def remove_trip_member(trip_id, user_id):
     return jsonify({'ok': True})
 
 
+@app.route('/api/trip/<int:trip_id>/delete', methods=['POST'])
+@login_required
+def delete_trip(trip_id):
+    db_sess = db_session.create_session()
+    trip = db_sess.query(Trip).filter(
+        Trip.id == trip_id,
+        Trip.user_id == current_user.id
+    ).first()
+
+    if not trip:
+        return jsonify({'ok': False, 'error': 'Поездка не найдена или нет прав'}), 404
+
+    db_sess.delete(trip)
+    db_sess.commit()
+
+    return jsonify({'ok': True})
+
+
 @app.route('/step_1_count/<int:id>', methods=['GET', 'POST'])
 @login_required
 def count_step_1(id):

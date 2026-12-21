@@ -22,10 +22,18 @@
                                     <h5 class="card-title fw-bold fs-5">{{ trip.title }}</h5>
                                     <p class="card-text text-muted small">{{ trip.description }}</p>
                                 </div>
-                                <a href="{% if trip.step and trip.step == 2 %}/step_2/{{ trip.id }}{% else %}/step_1_count/{{ trip.id }}{% endif %}"
-                                   class="btn btn-primary mt-3 w-100">
-                                    {% if trip.step and trip.step == 2 %}Открыть{% else %}Продолжить{% endif %}
-                                </a>
+                                <div class="d-flex gap-2 mt-3">
+                                    <a href="{% if trip.step and trip.step == 2 %}/step_2/{{ trip.id }}{% else %}/step_1_count/{{ trip.id }}{% endif %}"
+                                       class="btn btn-primary flex-grow-1">
+                                        {% if trip.step and trip.step == 2 %}Открыть{% else %}Продолжить{% endif %}
+                                    </a>
+                                    <button type="button" class="btn btn-outline-danger"
+                                            style="width: 42px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center;"
+                                            title="Удалить поездку" aria-label="Удалить поездку"
+                                            onclick='openDeleteTripModal({{ trip.id }}, {{ trip.title|tojson }})'>
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -126,10 +134,100 @@
 
 </div>
 </div>
-{% else %}
-Планируйте маршруты, управляйте активными поездками и открывайте новые города.
-Всё — от спонтанных выходных до сложных экспедиций — в едином и эстетичном интерфейсе.
-Авторизуйтесь, чтобы начать путешествие.
 
+<!-- Модальное окно подтверждения удаления поездки -->
+<div class="modal fade" id="deleteTripModal" tabindex="-1" aria-labelledby="deleteTripModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content shadow">
+            <div class="modal-header">
+                <h5 class="modal-title" id="deleteTripModalLabel">Удаление поездки</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
+            </div>
+            <div class="modal-body">
+                <p class="mb-0">
+                    Точно удалить поездку <strong id="deleteTripTitle"></strong>?
+                    Это действие нельзя отменить.
+                </p>
+                <div id="deleteTripError" class="text-danger small mt-2" style="display: none;"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Отмена</button>
+                <button type="button" class="btn btn-danger" id="confirmDeleteTripBtn">Удалить</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    let tripToDelete = null;
+
+    function openDeleteTripModal(tripId, tripTitle) {
+        tripToDelete = tripId;
+        document.getElementById('deleteTripTitle').textContent = '«' + tripTitle + '»';
+        const errorBox = document.getElementById('deleteTripError');
+        errorBox.style.display = 'none';
+        errorBox.textContent = '';
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('deleteTripModal')).show();
+    }
+
+    document.getElementById('confirmDeleteTripBtn').addEventListener('click', async function () {
+        if (!tripToDelete) return;
+
+        const button = this;
+        const errorBox = document.getElementById('deleteTripError');
+        button.disabled = true;
+
+        try {
+            const response = await fetch(`/api/trip/${tripToDelete}/delete`, {
+                method: 'POST'
+            });
+            const result = await response.json();
+
+            if (result.ok) {
+                window.location.reload();
+                return;
+            }
+
+            errorBox.textContent = result.error || 'Не удалось удалить поездку.';
+            errorBox.style.display = 'block';
+        } catch (err) {
+            errorBox.textContent = 'Не удалось удалить поездку.';
+            errorBox.style.display = 'block';
+        }
+
+        button.disabled = false;
+    });
+</script>
+{% else %}
+<div class="container-xl px-4 py-5">
+    <section class="card border-2 rounded-4 p-4 p-lg-5 text-center welcome-card">
+        <h1 class="fw-bold fs-2 mb-3">Добро пожаловать в Vamos-Travel!</h1>
+        <p class="lead text-secondary mx-auto mb-4" style="max-width: 760px;">
+            Vamos-Travel — удобный веб-сервис для совместной организации поездок.
+            Планируйте маршрут по шагам, указывайте даты посещения городов и координируйте
+            всех участников путешествия в одном месте — без хаоса в чатах и таблицах.
+        </p>
+        <div class="row g-3 justify-content-center mx-auto" style="max-width: 900px;">
+            <div class="col-md-4">
+                <div class="welcome-feature h-100">
+                    <i class="bi bi-signpost-split welcome-feature-icon"></i>
+                    <span>Пошаговый конструктор маршрута</span>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="welcome-feature h-100">
+                    <i class="bi bi-calendar-check welcome-feature-icon"></i>
+                    <span>Контроль дат и порядка точек</span>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="welcome-feature h-100">
+                    <i class="bi bi-people welcome-feature-icon"></i>
+                    <span>Участники и планы в одном месте</span>
+                </div>
+            </div>
+        </div>
+    </section>
+</div>
 {% endif %}
 {% endblock %}
