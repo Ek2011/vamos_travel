@@ -44,6 +44,30 @@
             transform: translateY(-2px);
         }
 
+        .btn-register {
+            background-color: #ffd43b;
+            color: #ffffff !important;
+            border: none;
+            font-weight: 600;
+        }
+
+        .btn-register:hover {
+            background-color: #fcc419;
+            color: #ffffff !important;
+        }
+
+        .btn-login {
+            background-color: #0d6efd;
+            color: #ffffff !important;
+            border: none;
+            font-weight: 600;
+        }
+
+        .btn-login:hover {
+            background-color: #0b5ed7;
+            color: #ffffff !important;
+        }
+
     </style>
 </head>
 <body>
@@ -100,12 +124,12 @@
 
                         {% else %}
                         <div class="d-flex gap-2 p-0 align-items-center">
-                            <button type="button" class="btn" style="background-color: #ffd43b; color: white;"
+                            <button type="button" class="btn btn-register"
                                     data-bs-toggle="modal" data-bs-target="#registerModal">
                                 Регистрация
                             </button>
                             <!-- Кнопка Вход — ведёт на #loginModal -->
-                            <button type="button" class="btn" style="background-color: #ffd43b; color: white;"
+                            <button type="button" class="btn btn-login"
                                     data-bs-toggle="modal" data-bs-target="#loginModal">
                                 Вход
                             </button>
@@ -146,7 +170,7 @@
                     {% endif %}
                 </div>
                 <div class="modal-footer">
-                    <button type="submit" name="submit_login" class="btn btn-primary">Войти</button>
+                    <button type="submit" name="submit_login" class="btn btn-login">Войти</button>
                 </div>
             </form>
         </div>
@@ -224,7 +248,7 @@
                     {% endif %}
                 </div>
                 <div class="modal-footer">
-                    <button type="submit" name="submit_register" class="btn btn-primary">Зарегистрироваться</button>
+                    <button type="submit" name="submit_register" class="btn btn-register">Зарегистрироваться</button>
                 </div>
             </form>
         </div>
